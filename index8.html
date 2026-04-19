@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LaptopRent - Fix Price Sync</title>
+    <style>
+        :root { --p: #4f46e5; --s: #0891b2; --danger: #ef4444; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f1f5f9; margin: 0; color: #334155; }
+        .hidden { display: none !important; }
+        
+        /* Login */
+        #loginPage { height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--p), var(--s)); }
+        .box { background: white; padding: 40px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; width: 300px; }
+        .btn-log { width: 100%; padding: 12px; margin: 10px 0; border: none; border-radius: 10px; color: white; cursor: pointer; font-weight: bold; }
+        
+        /* Layout */
+        nav { background: white; padding: 15px 5%; box-shadow: 0 2px 10px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; }
+        .container { max-width: 1000px; margin: 30px auto; padding: 0 20px; }
+        .card { background: white; padding: 25px; border-radius: 15px; margin-bottom: 25px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        
+        /* Form & Table */
+        input, select { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #e2e8f0; border-radius: 8px; box-sizing: border-box; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; }
+        th, td { text-align: left; padding: 15px; border-bottom: 1px solid #f1f5f9; }
+        th { background: #f8fafc; color: #64748b; font-size: 13px; text-transform: uppercase; }
+
+        /* User Catalog */
+        .grid-user { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+        .item { background: white; padding: 20px; border-radius: 15px; border: 1px solid #e2e8f0; }
+        
+        /* Buttons */
+        .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .btn-p { background: var(--p); color: white; }
+        .btn-s { background: var(--s); color: white; }
+        .btn-d { background: var(--danger); color: white; }
+        .btn-out { background: #fee2e2; color: #dc2626; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<div id="loginPage">
+    <div class="box">
+        <h2 style="color:var(--p)">LaptopRent</h2>
+        <button class="btn-log" style="background:var(--p)" onclick="masuk('admin')">Admin Login</button>
+        <button class="btn-log" style="background:var(--s)" onclick="masuk('user')">User Login</button>
+    </div>
+</div>
+
+<nav id="navbar" class="hidden">
+    <b id="txtRole" style="color:var(--p)">DASHBOARD</b>
+    <button class="btn btn-out" onclick="keluar()">Logout</button>
+</nav>
+
+<div id="panelAdmin" class="container hidden">
+    <div class="card">
+        <h3 id="formTitle">Tambah / Edit Unit</h3>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <input type="text" id="nama" placeholder="Nama Laptop">
+            <input type="number" id="harga" placeholder="Harga Sewa/Hari (Contoh: 500000)">
+        </div>
+        <select id="status">
+            <option value="Tersedia">Tersedia</option>
+            <option value="Disewa">Disewa</option>
+        </select>
+        <input type="hidden" id="editIdx">
+        <button class="btn btn-p" style="width:100%" onclick="simpanData()">Simpan & Sinkronkan</button>
+    </div>
+
+    <div class="card">
+        <h3>Daftar Unit Terkini</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Unit Laptop</th>
+                    <th>Harga Sewa</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody id="tabelAdmin"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="panelUser" class="container hidden">
+    <h2 style="margin-bottom:20px">Katalog Laptop</h2>
+    <div id="katalogUser" class="grid-user"></div>
+</div>
+
+<script>
+    // Database Utama
+    let listData = [
+        { nama: "Asus ROG Strix", harga: 450000, status: "Tersedia" },
+        { nama: "Macbook Air M1", harga: 400000, status: "Tersedia" }
+    ];
+
+    function masuk(r) {
+        document.getElementById('loginPage').classList.add('hidden');
+        document.getElementById('navbar').classList.remove('hidden');
+        if(r === 'admin') {
+            document.getElementById('panelAdmin').classList.remove('hidden');
+            document.getElementById('panelUser').classList.add('hidden');
+            document.getElementById('txtRole').innerText = "ADMIN CONTROL";
+        } else {
+            document.getElementById('panelUser').classList.remove('hidden');
+            document.getElementById('panelAdmin').classList.add('hidden');
+            document.getElementById('txtRole').innerText = "USER CATALOG";
+        }
+        refresh();
+    }
+
+    function keluar() { location.reload(); }
+
+    function refresh() {
+        const tabel = document.getElementById('tabelAdmin');
+        const katalog = document.getElementById('katalogUser');
+        tabel.innerHTML = '';
+        katalog.innerHTML = '';
+
+        listData.forEach((item, index) => {
+            // Pastikan harga adalah angka, jika gagal set ke 0
+            const hargaNum = Number(item.harga) || 0;
+            
+            // Format Rupiah: Rp 500.000
+            const formatHarga = "Rp " + hargaNum.toLocaleString('id-ID');
+
+            // Update Tabel Admin
+            tabel.innerHTML += `
+                <tr>
+                    <td><b>${item.nama}</b></td>
+                    <td>${formatHarga}</td>
+                    <td><span style="color:${item.status === 'Tersedia' ? 'green' : 'red'}">${item.status}</span></td>
+                    <td>
+                        <button class="btn btn-s" style="padding:5px 10px" onclick="loadEdit(${index})">Edit</button>
+                        <button class="btn btn-d" style="padding:5px 10px" onclick="hapus(${index})">Hapus</button>
+                    </td>
+                </tr>`;
+
+            // Update Katalog User
+            if(item.status === 'Tersedia') {
+                katalog.innerHTML += `
+                    <div class="item">
+                        <h4 style="margin:0">${item.nama}</h4>
+                        <p style="color:var(--p); font-weight:bold">${formatHarga} / hari</p>
+                        <button class="btn btn-p" style="width:100%" onclick="alert('Pesanan Diterima!')">Sewa Unit</button>
+                    </div>`;
+            }
+        });
+    }
+
+    function simpanData() {
+        const n = document.getElementById('nama').value;
+        const h = document.getElementById('harga').value;
+        const s = document.getElementById('status').value;
+        const idx = document.getElementById('editIdx').value;
+
+        if(!n || h === "") return alert("Isi data dengan lengkap!");
+
+        // Ubah input ke number untuk memastikan angka nol tidak hilang
+        const hargaFix = Number(h);
+
+        if(idx === "") {
+            listData.push({ nama: n, harga: hargaFix, status: s });
+        } else {
+            listData[idx] = { nama: n, harga: hargaFix, status: s };
+            document.getElementById('editIdx').value = "";
+            document.getElementById('formTitle').innerText = "Tambah Unit Baru";
+        }
+
+        document.getElementById('nama').value = '';
+        document.getElementById('harga').value = '';
+        refresh(); 
+    }
+
+    function loadEdit(i) {
+        document.getElementById('nama').value = listData[i].nama;
+        document.getElementById('harga').value = listData[i].harga;
+        document.getElementById('status').value = listData[i].status;
+        document.getElementById('editIdx').value = i;
+        document.getElementById('formTitle').innerText = "Edit: " + listData[i].nama;
+        window.scrollTo(0,0);
+    }
+
+    function hapus(i) {
+        if(confirm("Hapus data ini?")) {
+            listData.splice(i, 1);
+            refresh();
+        }
+    }
+</script>
+
+</body>
+</html>
